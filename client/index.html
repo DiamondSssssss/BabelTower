@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🗼 BabelTower</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three":          "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+      "three/addons/":  "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/",
+      "socket.io-client": "https://cdn.socket.io/4.7.2/socket.io.esm.min.js",
+      "firebase/app": "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js",
+      "firebase/auth": "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js",
+      "firebase/firestore": "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="hud">
+    <div id="player-info">
+      <span id="player-name">Connecting…</span>
+    </div>
+
+    <div id="minimap-container" class="panel">
+      <canvas id="minimap" width="150" height="150"></canvas>
+      <div id="minimap-label">🗺 Map</div>
+    </div>
+
+    <div id="coords-display" class="panel">
+      <span id="coord-x">X: 0</span>
+      <span id="coord-y">Y: 0</span>
+      <span id="coord-z">Z: 0</span>
+    </div>
+
+    <div id="mode-indicator" style="background: rgba(255,100,100,0.8); font-weight: bold; color: white;">
+      CLICK to play | E to pick color | WASD Move | Space/Shift Fly
+    </div>
+
+    <div id="leaderboard">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+         <span class="panel-title" style="margin-bottom: 0;">🏆 Top Builders</span>
+         <div>
+             <button id="logout-btn" class="help-btn" style="margin-right: 5px; background: #d9534f;" title="Logout">🚪</button>
+             <button id="settings-btn" class="help-btn" style="margin-right: 5px;" title="Settings">⚙</button>
+             <button id="help-btn" class="help-btn" title="Help">?</button>
+         </div>
+      </div>
+      <div id="leaderboard-list"><em style="color:#666">—</em></div>
+    </div>
+
+    <div id="bottom-hud">
+      <div id="toolbar" class="panel" style="display: flex; gap: 10px; margin-bottom: 10px; padding: 5px;">
+         <div id="tool-1" class="tool-slot active">
+            <span class="tool-key">1</span> 🧱 Block
+         </div>
+         <div id="tool-2" class="tool-slot">
+            <span class="tool-key">2</span> ⛏️ Pickaxe
+         </div>
+      </div>
+      <div id="color-picker-container" class="panel" style="padding: 10px; display: flex; align-items: center; gap: 10px;">
+         <span>🎨 Block Color:</span>
+         <input type="color" id="block-color" value="#ff6b6b" style="cursor: pointer; pointer-events: all;">
+      </div>
+    </div>
+
+    <div id="crosshair">
+      +
+      <div id="mine-progress-container" style="display: none; position: absolute; top: 20px; left: -25px; width: 60px; height: 6px; background: rgba(0,0,0,0.5); border-radius: 3px; overflow: hidden;">
+         <div id="mine-progress-bar" style="width: 0%; height: 100%; background: #ffd93d;"></div>
+      </div>
+    </div>
+
+    <div id="tooltip" class="hidden">
+      <div id="tt-owner"></div>
+      <div id="tt-age"></div>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <div id="help-modal" class="hidden">
+     <div class="help-modal-content panel">
+        <button id="help-close" style="float: right; background: transparent; border: none; color: white; cursor: pointer; font-size: 16px;">✖</button>
+        <h2 style="color: #ffd93d; margin-bottom: 10px;">🗼 BabelTower Guide</h2>
+        <ul style="line-height: 1.6; margin-left: 20px;">
+           <li><strong>Look:</strong> Click screen to lock mouse. Esc to unlock.</li>
+           <li><strong>Move:</strong> WASD keys. Space to fly up, Shift to fly down.</li>
+           <li><strong>Tools:</strong> Press 1 for Block, 2 for Pickaxe.</li>
+           <li><strong>Action:</strong> Left-Click to use active tool.</li>
+           <li><strong>Mining:</strong> Hold Left-Click for 3 seconds to break a block.</li>
+           <li><strong>Color:</strong> Press <strong>E</strong> to quickly open the color picker!</li>
+           <li><strong>Physics:</strong> Floating blocks fall automatically!</li>
+        </ul>
+     </div>
+  </div>
+
+  <div id="auth-modal" class="hidden" style="position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 1000; display: flex; justify-content: center; align-items: center;">
+     <div class="panel" style="padding: 30px; text-align: center; max-width: 400px; width: 100%; pointer-events: all;">
+        <h2 style="color: #ffd93d; margin-bottom: 20px;" id="auth-title">Login</h2>
+        
+        <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+           <button id="tab-login" style="flex: 1; padding: 8px; background: #ffd93d; color: black; border: none; font-weight: bold; cursor: pointer;">Login</button>
+           <button id="tab-register" style="flex: 1; padding: 8px; background: #555; color: white; border: none; font-weight: bold; cursor: pointer;">Register</button>
+        </div>
+
+        <p id="auth-status" style="margin-bottom: 15px; color: #ff6b6b; font-size: 14px; min-height: 20px;"></p>
+        
+        <input type="text" id="auth-email" placeholder="Username" style="width: 100%; padding: 10px; margin-bottom: 15px; font-size: 16px; box-sizing: border-box; background: #333; color: white; border: 1px solid #555; border-radius: 4px; text-transform: lowercase;">
+        <input type="password" id="auth-pass" placeholder="Password" style="width: 100%; padding: 10px; margin-bottom: 15px; font-size: 16px; box-sizing: border-box; background: #333; color: white; border: 1px solid #555; border-radius: 4px;">
+        <input type="text" id="auth-name" placeholder="Display Name (Registration only)" style="width: 100%; padding: 10px; margin-bottom: 20px; font-size: 16px; box-sizing: border-box; background: #333; color: white; border: 1px solid #555; border-radius: 4px; display: none;">
+        
+        <button id="auth-submit" style="width: 100%; padding: 12px; font-size: 16px; background: #ffd93d; color: black; border: none; font-weight: bold; cursor: pointer; border-radius: 4px;">Login</button>
+     </div>
+  </div>
+
+  <div id="settings-modal" class="hidden">
+     <div class="help-modal-content panel">
+        <button id="settings-close" style="float: right; background: transparent; border: none; color: white; cursor: pointer; font-size: 16px;">✖</button>
+        <h2 style="color: #ffd93d; margin-bottom: 10px;">⚙ Settings</h2>
+        <div style="margin-top: 20px;">
+           <label for="sens-slider" style="display: flex; justify-content: space-between;">
+               <span>Mouse Sensitivity:</span>
+               <span id="sens-val" style="color: #ffd93d; font-weight: bold;">1.0</span>
+           </label>
+           <input type="range" id="sens-slider" min="0.1" max="3.0" step="0.1" value="1.0" style="width: 100%; margin-top: 10px; cursor: pointer;">
+           
+           <label for="rd-slider" style="display: flex; justify-content: space-between; margin-top: 15px;">
+               <span>Render Distance:</span>
+               <span id="rd-val" style="color: #ffd93d; font-weight: bold;">25</span>
+           </label>
+           <input type="range" id="rd-slider" min="5" max="45" step="1" value="25" style="width: 100%; margin-top: 10px; cursor: pointer;">
+        </div>
+     </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+name: Deploy BabelTower
+
+on:
+  push:
+    branches:
+      - deploy/develop
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+      - name: Build and Push Server Image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/babeltower:latest
+
+      - name: Deploy to VPS
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: 115.73.218.193
+          username: vutri
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            mkdir -p ~/projects/BabelTower
+            cd ~/projects/BabelTower
+            
+            # Khởi tạo biến môi trường cho docker-compose
+            echo "DOCKERHUB_USER=${{ secrets.DOCKERHUB_USERNAME }}" > .env
+            
+            # Khởi tạo docker-compose.yml
+            echo "version: '3'
+            services:
+              babeltower:
+                image: ${{ secrets.DOCKERHUB_USERNAME }}/babeltower:latest
+                container_name: babeltower
+                restart: always
+                ports:
+                  - \"25571:3000\"
+            " > docker-compose.yml
+            
+            # Cập nhật và chạy container với quyền sudo (dùng SSH_PASS)
+            echo ${{ secrets.SSH_PASS }} | sudo -S -E docker compose pull
+            echo ${{ secrets.SSH_PASS }} | sudo -S -E docker compose up -d

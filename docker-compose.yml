@@ -1,0 +1,9 @@
+version: '3'
+
+services:
+  babeltower:
+    image: ${DOCKERHUB_USER}/babeltower:latest
+    container_name: babeltower
+    restart: always
+    ports:
+      - "25571:3000"
